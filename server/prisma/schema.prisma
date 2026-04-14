@@ -1,0 +1,229 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id              String    @id @default(cuid())
+  phone           String    @unique
+  email           String?   @unique
+  name            String
+  avatar          String?   // Cloudinary URL
+  role            Role      @default(CUSTOMER)
+  isVerified      Boolean   @default(false)
+  isTourist       Boolean   @default(false)
+  language        Language  @default(ENGLISH)
+  fcmToken        String?
+  location        Json?     // {lat, lng, address}
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  customerBookings  Booking[]   @relation("CustomerBookings")
+  providerProfile   ProviderProfile?
+  sentMessages      Message[]   @relation("SentMessages")
+  notifications     Notification[]
+  reviews           Review[]    @relation("CustomerReviews")
+  savedProviders    SavedProvider[]
+  paymentMethods    PaymentMethod[]
+  addresses         Address[]
+}
+
+model ProviderProfile {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id])
+  bio               String?
+  experience        Int       // years
+  verificationStatus VerificationStatus @default(PENDING)
+  isOnline          Boolean   @default(false)
+  rating            Float     @default(0)
+  totalReviews      Int       @default(0)
+  totalJobs         Int       @default(0)
+  responseRate      Float     @default(100)
+  responseTime      Int       @default(60) // minutes
+  languages         Language[]
+  location          Json?
+  coverPhoto        String?
+  portfolioPhotos   String[]
+  documents         Json[]    // [{type, url, verified}]
+  bankDetails       Json?     // encrypted
+  
+  services          ProviderService[]
+  bookings          Booking[]   @relation("ProviderBookings")
+  availability      Availability[]
+  reviews           Review[]    @relation("ProviderReviews")
+  earnings          Earning[]
+}
+
+model ServiceCategory {
+  id          String    @id @default(cuid())
+  name        String
+  nameUrdu    String
+  icon        String
+  gradient    String[]
+  description String
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  
+  services    ProviderService[]
+}
+
+model ProviderService {
+  id              String    @id @default(cuid())
+  providerId      String
+  provider        ProviderProfile @relation(fields: [providerId], references: [id])
+  categoryId      String
+  category        ServiceCategory @relation(fields: [categoryId], references: [id])
+  title           String
+  description     String
+  priceType       PriceType // HOURLY, FLAT, CUSTOM
+  price           Float
+  duration        Int?      // minutes
+  isActive        Boolean   @default(true)
+}
+
+model Booking {
+  id              String    @id @default(cuid())
+  customerId      String
+  customer        User      @relation("CustomerBookings", fields: [customerId], references: [id])
+  providerId      String
+  provider        ProviderProfile @relation("ProviderBookings", fields: [providerId], references: [id])
+  serviceId       String
+  status          BookingStatus @default(PENDING)
+  scheduledAt     DateTime
+  completedAt     DateTime?
+  address         Json      // {line1, city, lat, lng}
+  description     String?
+  photos          String[]  // customer uploaded problem photos
+  totalAmount     Float
+  platformFee     Float
+  providerEarning Float
+  paymentMethod   PaymentMethod_Type
+  paymentStatus   PaymentStatus @default(PENDING)
+  razorpayOrderId String?
+  isUrgent        Boolean   @default(false)
+  isAnonymous     Boolean   @default(false) // mental health
+  notes           String?
+  cancellationReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  review          Review?
+  conversation    Conversation?
+  earning         Earning?
+}
+
+model Conversation {
+  id          String    @id @default(cuid())
+  bookingId   String    @unique
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  messages    Message[]
+  createdAt   DateTime  @default(now())
+}
+
+model Message {
+  id              String    @id @default(cuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id])
+  senderId        String
+  sender          User      @relation("SentMessages", fields: [senderId], references: [id])
+  type            MessageType @default(TEXT)
+  content         String?
+  mediaUrl        String?
+  isRead          Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+}
+
+model Review {
+  id          String    @id @default(cuid())
+  bookingId   String    @unique
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  customerId  String
+  customer    User      @relation("CustomerReviews", fields: [customerId], references: [id])
+  providerId  String
+  provider    ProviderProfile @relation("ProviderReviews", fields: [providerId], references: [id])
+  rating      Int       // 1-5
+  comment     String?
+  photos      String[]
+  isAnonymous Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  isRead    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+}
+
+model Earning {
+  id          String    @id @default(cuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [id])
+  bookingId   String    @unique
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  amount      Float
+  status      EarningStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model Availability {
+  id          String    @id @default(cuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [id])
+  dayOfWeek   Int       // 0-6
+  startTime   String    // "09:00"
+  endTime     String    // "18:00"
+  isAvailable Boolean   @default(true)
+}
+
+model Address {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  label     String    // Home, Work, etc.
+  line1     String
+  city      String
+  lat       Float
+  lng       Float
+  isDefault Boolean   @default(false)
+}
+
+model SavedProvider {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  providerId  String
+  createdAt   DateTime  @default(now())
+}
+
+model PaymentMethod {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  type      PaymentMethod_Type
+  details   Json
+  isDefault Boolean   @default(false)
+}
+
+enum Role { CUSTOMER PROVIDER ADMIN }
+enum Language { ENGLISH URDU KASHMIRI }
+enum VerificationStatus { PENDING VERIFIED REJECTED }
+enum BookingStatus { PENDING ACCEPTED PROVIDER_EN_ROUTE ARRIVED IN_PROGRESS COMPLETED CANCELLED }
+enum PriceType { HOURLY FLAT CUSTOM }
+enum PaymentMethod_Type { UPI CARD CASH WALLET }
+enum PaymentStatus { PENDING PAID REFUNDED }
+enum MessageType { TEXT IMAGE VOICE FILE LOCATION BOOKING_CARD }
+enum NotificationType { BOOKING_CONFIRMED PROVIDER_EN_ROUTE JOB_COMPLETED NEW_MESSAGE PAYMENT REVIEW_REMINDER PROMO SYSTEM }
+enum EarningStatus { PENDING PAID }
